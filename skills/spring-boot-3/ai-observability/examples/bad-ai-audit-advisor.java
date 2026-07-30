@@ -1,18 +1,39 @@
 // ❌ BAD — logs full prompts (PII), synchronous audit, hardcoded pricing, no error metrics,
 //          @Async via self-invocation (silently runs synchronously)
 
-@Component
 @Slf4j
-public class AiAuditAdvisor implements CallAdvisor {
+@Service
+@RequiredArgsConstructor
+@ConfigurationProperties(prefix = "spring.ai")
+public class AiAuditServiceImpl implements CallAdvisor, AiAuditService {
 
-    @Autowired                                           // field injection
-    private AuditLogRepository auditLogRepository;
+    private final AiMetrics metrics;
+    private final AiAuditLogMapper mapper;
+    private final TaskScheduler taskScheduler;
+
+    /** 模型价格配置; key - 模型名称 */
+    private Map<String, double[]> pricing = new HashMap<>();
 
     @Override
-    public int getOrder() { return 0; }
+    @DSTransactional(rollbackFor = Exception.class)
+    public Long save(AiAuditLogDO logDO) {
+        // 以异步方式执行审计操作——不要阻塞响应
+        taskScheduler.schedule(DataSourceContextUtils.wrapRunnable(() -> {
+            mapper.insert(logDO);
+        }), 10);
+        return logDO.getId();
+    }
+
 
     @Override
-    public String getName() { return "AiAuditAdvisor"; }
+    public int getOrder() {
+        return 0; // 在功能链中首先运行
+    }
+
+    @Override
+    public String getName() {
+        return "AiAuditService";
+    }
 
     @Override
     public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
@@ -45,4 +66,5 @@ public class AiAuditAdvisor implements CallAdvisor {
 
         return response;
     }
+    
 }

@@ -1,75 +1,130 @@
 // ✅ GOOD — GA CallAdvisor API, Micrometer metrics, async audit via separate bean, no PII in logs
 
-@Component
-@RequiredArgsConstructor
 @Slf4j
-public class AiAuditAdvisor implements CallAdvisor {
+@Service
+@RequiredArgsConstructor
+@ConfigurationProperties(prefix = "spring.ai")
+public class AiAuditServiceImpl implements CallAdvisor, AiAuditService {
 
-    private final MeterRegistry meterRegistry;
-    private final AiAuditRecorder auditRecorder;   // separate bean — @Async needs the proxy
+    private final AiMetrics metrics;
+    private final AiAuditLogMapper mapper;
+    private final TaskScheduler taskScheduler;
+
+    /** 模型价格配置; key - 模型名称 */
+    private Map<String, double[]> pricing = new HashMap<>();
+
+    @Override
+    @DSTransactional(rollbackFor = Exception.class)
+    public Long save(AiAuditLogDO logDO) {
+        // 以异步方式执行审计操作——不要阻塞响应
+        taskScheduler.schedule(DataSourceContextUtils.wrapRunnable(() -> {
+            mapper.insert(logDO);
+        }), 10);
+        return logDO.getId();
+    }
+
 
     @Override
     public int getOrder() {
-        return 0;
+        return 0; // 在功能链中首先运行
     }
 
     @Override
     public String getName() {
-        return "AiAuditAdvisor";
+        return "AiAuditService";
     }
 
     @Override
     public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
         String requestId = UUID.randomUUID().toString();
-        Timer.Sample sample = Timer.start(meterRegistry);
+        long startTime = System.currentTimeMillis();
 
         try {
-            ChatClientResponse response = chain.nextCall(request);
+            ChatClientResponse response = metrics.track("chat",request.model(),() -> chain.nextCall(request));
             ChatResponse chatResponse = response.chatResponse();
 
-            // Record metrics
-            sample.stop(Timer.builder("ai.request.duration")
-                .tag("status", "success")
-                .register(meterRegistry));
+            long inputTokens = 0;
+            long outputTokens = 0;
+            double cost = 0;
 
-            // Track token usage from response metadata
-            if (chatResponse != null && chatResponse.getMetadata() != null
-                    && chatResponse.getMetadata().getUsage() != null) {
-                var usage = chatResponse.getMetadata().getUsage();
-                meterRegistry.counter("ai.tokens.input").increment(usage.getPromptTokens());
-                meterRegistry.counter("ai.tokens.output").increment(usage.getCompletionTokens()); // GA name
+            Usage usage = getUsage(chatResponse);
+            if (usage != null) {
+                inputTokens = usage.getPromptTokens();
+                outputTokens = usage.getCompletionTokens();
+
+                metrics.recordTokens(request.model(), inputTokens, outputTokens);
+
+                cost = calculateCost(request.model(), inputTokens, outputTokens);
+
+                metrics.recordCost(request.model(), cost);
             }
 
-            // Async audit — separate bean, so the @Async proxy is actually used
-            auditRecorder.record(requestId, "SUCCESS", null);
+            long latency = System.currentTimeMillis() - startTime;
 
-            // Log without PII — only metadata
-            log.info("AI request {} completed", requestId);
+            log.info(
+                    "AI request completed: requestId={}, model={}, inputTokens={}, outputTokens={}, cost={}, latency={}ms",
+                    requestId, request.model(), inputTokens, outputTokens, cost, latency
+            );
+
+            save(AiAuditLogDO.builder()
+                    .operation("chat")
+                    .model(request.model())
+                    .inputTokens(inputTokens)
+                    .outputTokens(outputTokens)
+                    .estimatedCostUsd(cost)
+                    .latencyMs(latency)
+                    .success(true)
+                    .build());
 
             return response;
         } catch (Exception e) {
-            sample.stop(Timer.builder("ai.request.duration")
-                .tag("status", "error")
-                .register(meterRegistry));
+            long latency = System.currentTimeMillis() - startTime;
 
-            meterRegistry.counter("ai.request.errors").increment();
-            auditRecorder.record(requestId, "ERROR", e.getMessage());
+            log.error("AI request failed: requestId={}, model={}, latency={}ms",
+                    requestId, request.model(), latency, e
+            );
+
+            save(AiAuditLogDO.builder()
+                    .operation("chat")
+                    .model(request.model())
+                    .latencyMs(latency)
+                    .success(false)
+                    .errorMessage(e.getMessage())
+                    .build());
 
             throw e;
         }
     }
-}
 
-// Separate bean: calling an @Async method on `this` bypasses the Spring proxy and
-// runs synchronously — the same self-invocation pitfall as @Transactional.
-@Component
-@RequiredArgsConstructor
-class AiAuditRecorder {
-
-    private final AuditLogRepository auditLogRepository;
-
-    @Async
-    public void record(String requestId, String status, String errorMessage) {
-        auditLogRepository.save(new AiAuditLog(requestId, status, errorMessage, Instant.now()));
+    /**
+     * 获取 AI 响应 Token 使用情况。
+     *
+     * @param response AI响应
+     * @return Token使用信息
+     */
+    private Usage getUsage(ChatResponse response) {
+        if (response == null || response.getMetadata() == null) {
+            return null;
+        }
+        return response.getMetadata().getUsage();
     }
+
+    /**
+     * 计算 AI 调用成本。
+     *
+     * @param model 模型名称
+     * @param inputTokens 输入Token
+     * @param outputTokens 输出Token
+     * @return 成本; 美元
+     */
+    private double calculateCost(String model, long inputTokens, long outputTokens) {
+        double[] prices = pricingProperties.getPricing().get(model);
+
+        if (prices == null) {
+            return 0;
+        }
+
+        return (inputTokens * prices[0] + outputTokens * prices[1]) / 1_000_000;
+    }
+    
 }

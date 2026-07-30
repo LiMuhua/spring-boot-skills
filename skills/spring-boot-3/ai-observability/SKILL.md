@@ -1,14 +1,14 @@
 ---
 name: ai-observability
 description: >
-  Use when adding monitoring, metrics, logging, or tracing to Spring AI or LLM integration
-  code. Covers token tracking, latency measurement, cost estimation, and prompt/response
-  logging. Use when user mentions AI monitoring, token costs, or LLM observability.
+  在为 Spring AI 或 LLM 集成代码添加监控、指标、日志记录或追踪功能时使用。
+  涵盖令牌追踪、延迟测量、成本估算以及提示词/响应日志记录。
+  当用户提及 AI 监控、令牌成本或 LLM 可观测性时使用。
 ---
 
 # AI Observability
 
-## Dependencies
+## 依赖项
 
 ```xml
 <dependency>
@@ -21,17 +21,17 @@ description: >
 </dependency>
 ```
 
-## Spring AI Built-in Observability
+## Spring AI 内置可观测性
 
-Spring AI 1.0+ includes built-in Micrometer instrumentation:
+Spring AI 1.0+ 已经内置了基于 Micrometer 的可观测性埋点能力。
 
 ```yaml
 spring:
   ai:
     chat:
       observations:
-        log-prompt: true       # GA renamed include-prompt → log-prompt. OFF in prod (PII).
-        log-completion: true   # GA renamed include-completion → log-completion
+        log-prompt: true     # GA 将 include-prompt 重命名为 log-prompt。在生产环境(PII)中设为 OFF。
+        log-completion: true # GA 将 include-completion 重命名为 log-completion。在生产环境(PII)中设 为 OFF。
 management:
   metrics:
     tags:
@@ -42,12 +42,12 @@ management:
         include: health,prometheus,metrics
 ```
 
-Auto-generated metrics (OpenTelemetry GenAI semantic conventions):
-- `gen_ai.client.operation` — model call latency, tagged with provider and model
-- `gen_ai.client.token.usage` — token counts (input/output/total)
-- `spring.ai.chat.client` — ChatClient-level operation timer/span
+自动生成的指标 (遵循 OpenTelemetry GenAI 语义规范)：
+- `gen_ai.client.operation` — 模型调用延迟指标，包含 provider(模型提供商) 和 model(具体模型) 的标签。
+- `gen_ai.client.token.usage` — token 使用量统计 (输入 Token / 输出 Token / 总 Token)。
+- `spring.ai.chat.client` — ChatClient层面的操作计时器/追踪 Span。
 
-## Custom AI Metrics
+## 自定义 AI 指标
 
 ```java
 @Component
@@ -88,41 +88,80 @@ public class AiMetrics {
 }
 ```
 
-## Prompt/Response Logging Advisor
+## 提示词/响应日志记录 Advisor
 
-GA replaced the whole advisor API: `CallAroundAdvisor` → `CallAdvisor`, `AdvisedRequest` →
+正式发布版本(GA)替换了整个 Advisor API：`CallAroundAdvisor` → `CallAdvisor`, `AdvisedRequest` →
 `ChatClientRequest`, `AdvisedResponse` → `ChatClientResponse`, and `Usage.getGenerationTokens()` →
-`getCompletionTokens()`. Agents reliably generate the old one — it does not compile on 1.0.
+`getCompletionTokens()`。
+
+AI Agent 经常会生成旧版本的 API，但这些旧 API 在 Spring AI 1.0 中无法编译通过。
+
 
 ```java
-@Component
-public class AiAuditAdvisor implements CallAdvisor {
-
-    private static final Logger log = LoggerFactory.getLogger(AiAuditAdvisor.class);
-
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@ConfigurationProperties(prefix = "spring.ai")
+public class AiAuditServiceImpl implements CallAdvisor, AiAuditService {    
+    
     @Override
     public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
         String requestId = UUID.randomUUID().toString();
-        long start = System.currentTimeMillis();
-
-        log.info("[AI-AUDIT] requestId={} promptLength={}",
-            requestId, request.prompt().getUserMessage().getText().length());
+        long startTime = System.currentTimeMillis();
 
         try {
-            ChatClientResponse response = chain.nextCall(request);
-            long latency = System.currentTimeMillis() - start;
-
+            ChatClientResponse response = metrics.track("chat",request.model(),() -> chain.nextCall(request));
             ChatResponse chatResponse = response.chatResponse();
-            if (chatResponse != null && chatResponse.getMetadata() != null) {
-                Usage usage = chatResponse.getMetadata().getUsage();
-                log.info("[AI-AUDIT] requestId={} latencyMs={} inputTokens={} outputTokens={}",
-                    requestId, latency,
-                    usage.getPromptTokens(), usage.getCompletionTokens()); // GA: not getGenerationTokens()
+
+            long inputTokens = 0;
+            long outputTokens = 0;
+            double cost = 0;
+
+            Usage usage = getUsage(chatResponse);
+            if (usage != null) {
+                inputTokens = usage.getPromptTokens();
+                outputTokens = usage.getCompletionTokens();
+
+                metrics.recordTokens(request.model(), inputTokens, outputTokens);
+
+                cost = calculateCost(request.model(), inputTokens, outputTokens);
+
+                metrics.recordCost(request.model(), cost);
             }
+
+            long latency = System.currentTimeMillis() - startTime;
+
+            log.info(
+                    "AI request completed: requestId={}, model={}, inputTokens={}, outputTokens={}, cost={}, latency={}ms",
+                    requestId, request.model(), inputTokens, outputTokens, cost, latency
+            );
+
+            save(AiAuditLogDO.builder()
+                    .operation("chat")
+                    .model(request.model())
+                    .inputTokens(inputTokens)
+                    .outputTokens(outputTokens)
+                    .estimatedCostUsd(cost)
+                    .latencyMs(latency)
+                    .success(true)
+                    .build());
+
             return response;
         } catch (Exception e) {
-            log.error("[AI-AUDIT] requestId={} FAILED after {}ms", requestId,
-                System.currentTimeMillis() - start, e);
+            long latency = System.currentTimeMillis() - startTime;
+
+            log.error("AI request failed: requestId={}, model={}, latency={}ms",
+                    requestId, request.model(), latency, e
+            );
+
+            save(AiAuditLogDO.builder()
+                    .operation("chat")
+                    .model(request.model())
+                    .latencyMs(latency)
+                    .success(false)
+                    .errorMessage(e.getMessage())
+                    .build());
+
             throw e;
         }
     }
@@ -135,35 +174,55 @@ public class AiAuditAdvisor implements CallAdvisor {
 }
 ```
 
-## Cost Estimation
+## 成本估算
 
 ```java
 @Service
-public class AiCostEstimator {
+@RequiredArgsConstructor
+@ConfigurationProperties(prefix = "spring.ai")
+public class AiAuditServiceImpl implements CallAdvisor, AiAuditService {
 
-    // Prices per million tokens — update when pricing changes
-    private static final Map<String, double[]> PRICING = Map.of(
-        "claude-sonnet-4-20250514", new double[]{3.0, 15.0},  // [input, output] per 1M tokens
-        "claude-haiku-4-5-20251001", new double[]{0.8, 4.0},
-        "gpt-4o", new double[]{5.0, 15.0},
-        "gpt-4o-mini", new double[]{0.15, 0.6}
-    );
+    private final AiMetrics metrics;
 
-    public double estimateCost(String model, int inputTokens, int outputTokens) {
-        double[] prices = PRICING.getOrDefault(model, new double[]{5.0, 15.0});
+    /** 模型价格配置; key - 模型名称 */
+    private Map<String, double[]> pricing = new HashMap<>();
+
+    /**
+     * 估算 AI 调用成本
+     *
+     * @param model 模型名称
+     * @param inputTokens 输入 Token 数
+     * @param outputTokens 输出 Token 数
+     * @return 美元成本
+     */
+    private double calculateCost(String model, long inputTokens, long outputTokens) {
+        double[] prices = pricingProperties.getPricing().get(model);
+
+        if (prices == null) {
+            return 0;
+        }
+
         return (inputTokens * prices[0] + outputTokens * prices[1]) / 1_000_000;
     }
+
 }
 ```
 
-## Structured AI Audit Log (DB)
+## AI Audit Log 数据结构
 
 ```java
-@Entity
-@Table(name = "ai_audit_log")
-public class AiAuditLog {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+@Data
+@Builder
+@TenantIgnore
+@NoArgsConstructor
+@AllArgsConstructor
+@ToString(callSuper = true)
+@EqualsAndHashCode(callSuper = true)
+@TableName("ai_audit_log")
+@KeySequence("ai_audit_log_seq") // PgSQL 自增序列
+public class AiAuditLogDO extends BaseDO {
+    @TableId
+    private Long id;
     private String operation;
     private String model;
     private int inputTokens;
@@ -171,17 +230,17 @@ public class AiAuditLog {
     private double estimatedCostUsd;
     private long latencyMs;
     private boolean success;
-    private Instant createdAt;
 }
 
-// Async to avoid blocking main flow
-@Async
-public void saveAuditLog(AiAuditLog log) {
-    auditLogRepository.save(log);
+// 使用异步操作以避免阻塞主流程
+public void saveAuditLog (AiAuditLogDO log){
+    taskScheduler.schedule(DataSourceContextUtils.wrapRunnable(() -> {
+        auditLogMapper.save(log);
+    }), 10);
 }
 ```
 
-## application.yml — Full Observability
+## application.yml — 完整可观测性
 
 ```yaml
 management:
@@ -192,20 +251,19 @@ management:
   metrics:
     distribution:
       percentiles-histogram:
-        ai.prompt.latency: true  # enables P50/P95/P99
+        ai.prompt.latency: true  # 可用 P50/P95/P99
   tracing:
     sampling:
-      probability: 1.0  # 100% trace sampling in dev, reduce in prod
+      probability: 1.0  # 开发环境中采用100%追踪采样，生产环境中减少采样量
 
 logging:
   level:
-    org.springframework.ai: DEBUG  # enable in dev only
+    org.springframework.ai: DEBUG  # 仅在开发环境中启用
 ```
 
-## Gotchas
-- Agent implements `CallAroundAdvisor`/`AdvisedRequest` — removed in GA; use `CallAdvisor`/`ChatClientRequest`
-- Agent calls `usage.getGenerationTokens()` — GA renamed it to `getCompletionTokens()`
-- Agent logs full prompts in production — keep `log-prompt: false` for PII safety
-- Agent skips async on audit saves — always `@Async` to avoid latency impact, and put the `@Async` method on a **separate bean**; calling it on `this` bypasses the proxy and runs synchronously
-- Agent hardcodes token pricing — extract to config, prices change
-- Agent misses failed calls in metrics — track errors separately with error tag
+## 常见问题
+- Agent 实现了 `CallAroundAdvisor`/`AdvisedRequest` — 这些 API 已在 GA(正式版本) 中移除；请使用 `CallAdvisor`/`ChatClientRequest`
+- Agent 调用了 `usage.getGenerationTokens()` — GA 版本已将其重命名为 `getCompletionTokens()`
+- Agent 在生产环境中记录完整的 prompt — 为了保护 PII (个人身份信息) 安全，请保持 `log-prompt: false`
+- Agent 跳过了审计保存的异步处理 — 始终使用 `TaskScheduler` 并封装需要的线程上下文来避免影响主流程延迟
+- Agent 在指标中遗漏失败调用 — 应使用 error 标签单独追踪错误
