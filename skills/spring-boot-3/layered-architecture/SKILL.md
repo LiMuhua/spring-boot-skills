@@ -1,41 +1,41 @@
 ---
 name: layered-architecture
 description: >
-  Use when generating or modifying any Spring Boot class — controllers, services, repositories,
-  DTOs, mappers, or configuration. Enforces strict layer separation and prevents business logic
-  from leaking across boundaries.
+  用于生成或修改任何 Spring Boot 类 —— 控制器、服务、仓储、
+  DTO、映射器或配置。强制严格的分层隔离，防止业务逻辑
+  跨层泄漏。
 ---
 
-# Layered Architecture
+# 分层架构
 
-## Layer Rules
+## 分层规则
 
 ```
-@RestController        ← HTTP only. No business logic. No JPA entities in responses.
+@RestController        ← 仅处理 HTTP。不写业务逻辑。响应中不要返回 JPA 实体。
       ↓ DTOs
-@Service               ← All business logic lives here. Orchestrates repositories.
+@Service               ← 所有业务逻辑都在这里。负责编排仓储。
       ↓ Domain objects / Entities
-@Repository            ← Data access only. No business logic. Returns entities or projections.
+@Repository            ← 仅负责数据访问。不写业务逻辑。返回实体或投影。
       ↓ JPA / JDBC
 Database
 ```
 
-## Controller Layer
-- Handles HTTP: parsing requests, validating input (`@Valid`), returning responses
-- Calls ONE service method per endpoint — no orchestration in controllers
-- Never returns `@Entity` classes directly — always map to response DTOs
-- Never injects `@Repository` — always goes through a `@Service`
-- Exception handling via `@ControllerAdvice`, never try/catch in controllers
+## 控制器层
+- 处理 HTTP：解析请求、校验输入（`@Valid`）、返回响应
+- 每个端点只调用一个服务方法 —— 不要在控制器里编排
+- 绝不要直接返回 `@Entity` 类 —— 始终映射为响应 DTO
+- 绝不要直接注入 `@Repository` —— 始终经由 `@Service`
+- 异常处理通过 `@ControllerAdvice`，不要在控制器中 try/catch
 
 ```java
-// ✅ GOOD
+// ✅ 正确
 @PostMapping("/orders")
 public ResponseEntity<OrderResponse> createOrder(@Valid @RequestBody CreateOrderRequest request) {
     Order order = orderService.createOrder(request);
     return ResponseEntity.status(HttpStatus.CREATED).body(OrderResponse.from(order));
 }
 
-// ❌ BAD — business logic in controller
+// ❌ 错误 —— 控制器中有业务逻辑
 @PostMapping("/orders")
 public ResponseEntity<Order> createOrder(@RequestBody CreateOrderRequest request) {
     if (request.getItems().isEmpty()) throw new RuntimeException("No items");
@@ -44,12 +44,12 @@ public ResponseEntity<Order> createOrder(@RequestBody CreateOrderRequest request
 }
 ```
 
-## Service Layer
-- Contains all business logic, validation rules, and orchestration
-- `@Transactional` lives here, not in controllers or repositories
-- Constructor injection only — never `@Autowired` field injection
-- One service per aggregate root (OrderService, not OrderAndPaymentService)
-- Returns domain objects or DTOs — never `HttpServletRequest` / `HttpServletResponse`
+## 服务层
+- 包含所有业务逻辑、校验规则和编排
+- `@Transactional` 应放在这里，不要放在控制器或仓储
+- 只使用构造器注入 —— 绝不要使用 `@Autowired` 字段注入
+- 每个聚合根一个服务（OrderService，而不是 OrderAndPaymentService）
+- 返回领域对象或 DTO —— 绝不要返回 `HttpServletRequest` / `HttpServletResponse`
 
 ```java
 // ✅ GOOD
@@ -67,7 +67,7 @@ public class OrderService {
     }
 }
 
-// ❌ BAD — field injection, HTTP concern in service
+// ❌ 错误 —— 字段注入，服务里混入 HTTP 关注点
 @Service
 public class OrderService {
     @Autowired private OrderRepository orderRepository;
@@ -76,20 +76,20 @@ public class OrderService {
 }
 ```
 
-## Repository Layer
-- Extends `JpaRepository<Entity, ID>` or `CrudRepository`
-- Custom queries via `@Query` or query derivation — no raw SQL unless unavoidable
-- Returns entities or Spring Data Projections — never raw `Object[]`
-- No business logic — pure data access
+## 仓储层
+- 继承 `JpaRepository<Entity, ID>` 或 `CrudRepository`
+- 通过 `@Query` 或派生查询定义自定义查询 —— 除非无法避免，不要写原生 SQL
+- 返回实体或 Spring Data 投影 —— 绝不要返回原始 `Object[]`
+- 不写业务逻辑 —— 纯数据访问
 
-## DTOs
-- Separate Request / Response DTOs — never use the same class for both
-- Validation annotations (`@NotNull`, `@Size`, etc.) on Request DTOs only
-- Static factory method `ResponseDto.from(Entity entity)` for mapping
-- Use records for immutable DTOs (Java 16+)
+## DTO
+- 请求 / 响应 DTO 分离 —— 绝不要把同一个类同时用于两者
+- 校验注解（`@NotNull`、`@Size` 等）只放在请求 DTO 上
+- 使用静态工厂方法 `ResponseDto.from(Entity entity)` 做映射
+- 不可变 DTO 使用 record（Java 16+）
 
 ```java
-// ✅ GOOD
+// ✅ 正确
 public record OrderResponse(UUID id, String status, List<LineItemResponse> items) {
     public static OrderResponse from(Order order) {
         return new OrderResponse(order.getId(), order.getStatus().name(),
@@ -98,15 +98,15 @@ public record OrderResponse(UUID id, String status, List<LineItemResponse> items
 }
 ```
 
-## Mapper Pattern
-- Keep mapping logic out of controllers and services — use dedicated mapper classes or static factory methods
-- Mapper is a plain class or utility — not a Spring bean unless it needs injected dependencies
-- Entity → Response DTO: static method on the response DTO (`OrderResponse.from(order)`)
-- Request DTO → Entity: static factory on the entity (`Order.from(request)`) or a mapper class
-- Collection mapping: use `.stream().map(OrderResponse::from).toList()` — never manual loops
+## 映射器模式
+- 将映射逻辑从控制器和服务中移出 —— 使用专用 mapper 类或静态工厂方法
+- Mapper 应是普通类或工具类 —— 除非需要注入依赖，否则不应是 Spring Bean
+- 实体 → 响应 DTO：在响应 DTO 上提供静态方法（`OrderResponse.from(order)`）
+- 请求 DTO → 实体：在实体上提供静态工厂（`Order.from(request)`）或使用 mapper 类
+- 集合映射：使用 `.stream().map(OrderResponse::from).toList()` —— 不要手写循环
 
 ```java
-// ✅ GOOD — dedicated mapper for complex mappings
+// ✅ 正确 —— 用专用 mapper 处理复杂映射
 public class OrderMapper {
 
     public static OrderResponse toResponse(Order order) {
@@ -131,22 +131,22 @@ public class OrderMapper {
 }
 ```
 
-## Configuration Layer
-- `@Configuration` classes live in a `config/` package — never in `service/` or `controller/`
-- Configuration never imports service or controller classes
-- Use `@ConfigurationProperties` for type-safe config — never raw `@Value` for groups of related settings
-- Bean definitions for infrastructure concerns only (RestTemplate, ObjectMapper, SecurityFilterChain)
+## 配置层
+- `@Configuration` 类应放在 `config/` 包中 —— 不要放在 `service/` 或 `controller/`
+- 配置类不要导入服务或控制器类
+- 对成组相关配置使用 `@ConfigurationProperties` 做类型安全配置 —— 不要直接用 `@Value`
+- Bean 定义只用于基础设施关注点（RestTemplate、ObjectMapper、SecurityFilterChain）
 
-## Cross-Cutting Concerns
-- Logging: use `@Slf4j` — never `System.out.println`
-- Validation: `@Valid` on controller parameters, custom validators as `@Component`
-- Exception handling: single `@RestControllerAdvice` class, never try/catch in controllers
-- Auditing: `@CreatedDate` / `@LastModifiedDate` with `@EnableJpaAuditing`
+## 横切关注点
+- 日志：使用 `@Slf4j` —— 绝不要用 `System.out.println`
+- 校验：在控制器参数上使用 `@Valid`，自定义校验器使用 `@Component`
+- 异常处理：使用单个 `@RestControllerAdvice` 类，绝不要在控制器中 try/catch
+- 审计：配合 `@EnableJpaAuditing` 使用 `@CreatedDate` / `@LastModifiedDate`
 
-## Gotchas
-- Agent tends to put `@Transactional` on controllers — move it to services
-- Agent uses `@Autowired` field injection — always use constructor injection (`@RequiredArgsConstructor`)
-- Agent returns `List<Entity>` from controllers — always map to `List<ResponseDto>`
-- Agent creates `OrderAndInventoryService` god classes — split by aggregate
-- Agent puts mapping logic inside controllers — extract to mapper class or DTO factory method
-- Agent creates `@Configuration` classes that depend on `@Service` beans — configuration should only wire infrastructure
+## 常见陷阱
+- Agent 倾向于把 `@Transactional` 放在控制器上 —— 应移到服务层
+- Agent 使用 `@Autowired` 字段注入 —— 始终使用构造器注入（`@RequiredArgsConstructor`）
+- Agent 从控制器返回 `List<Entity>` —— 应始终映射为 `List<ResponseDto>`
+- Agent 创建 `OrderAndInventoryService` 这种巨型类 —— 应按聚合拆分
+- Agent 把映射逻辑写进控制器 —— 应提取到 mapper 类或 DTO 工厂方法
+- Agent 创建依赖 `@Service` Bean 的 `@Configuration` 类 —— 配置层只应负责组装基础设施

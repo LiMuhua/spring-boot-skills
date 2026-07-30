@@ -1,14 +1,14 @@
 ---
 name: spring-security-jwt
 description: >
-  Use when implementing authentication, authorization, JWT tokens, security filters,
-  password encoding, or any Spring Security configuration. Covers stateless JWT auth,
-  token rotation, RBAC, and method-level security.
+  用于实现认证、授权、JWT 令牌、安全过滤器、
+  密码编码或任何 Spring Security 配置。涵盖无状态 JWT 认证、
+  令牌轮换、RBAC 和方法级安全。
 ---
 
-# Spring Security — JWT
+# Spring Security —— JWT
 
-## Dependencies
+## 依赖
 
 ```xml
 <dependency>
@@ -34,7 +34,7 @@ description: >
 </dependency>
 ```
 
-## Security Configuration
+## 安全配置
 
 ```java
 @Configuration
@@ -81,7 +81,7 @@ public class SecurityConfig {
 }
 ```
 
-## JWT Service
+## JWT 服务
 
 ```java
 @Service
@@ -90,10 +90,10 @@ public class JwtService {
     @Value("${app.jwt.secret}")
     private String secretKey;
 
-    @Value("${app.jwt.access-token-expiry:900000}") // 15 min default
+    @Value("${app.jwt.access-token-expiry:900000}") // 默认 15 分钟
     private long accessTokenExpiry;
 
-    @Value("${app.jwt.refresh-token-expiry:604800000}") // 7 days default
+    @Value("${app.jwt.refresh-token-expiry:604800000}") // 默认 7 天
     private long refreshTokenExpiry;
 
     public String generateAccessToken(UserDetails user) {
@@ -136,7 +136,7 @@ public class JwtService {
 }
 ```
 
-## JWT Filter
+## JWT 过滤器
 
 ```java
 @Component
@@ -169,9 +169,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (ExpiredJwtException | MalformedJwtException | SignatureException e) {
-            // Parsing throws on expired/tampered tokens. Without this catch the exception
-            // escapes the filter chain as a 500. Leave the context empty — the entry
-            // point below turns it into a clean 401.
+            // 解析会在过期或被篡改的 token 上抛错。没有这个捕获，异常会
+            // 以 500 的形式逃出过滤器链。保持上下文为空 —— 下面的入口点
+            // 会把它转换成干净的 401。
             SecurityContextHolder.clearContext();
         }
         chain.doFilter(request, response);
@@ -179,10 +179,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 }
 ```
 
-## JSON 401/403 — Don't Ship the Defaults
+## JSON 401/403 —— 不要直接使用默认响应
 
-Out of the box, an unauthenticated API request gets an empty 401 (or worse, a redirect to a login
-page) and `AccessDeniedException` becomes an empty 403. REST clients need a body:
+开箱即用时，未认证的 API 请求只会得到空的 401（更糟的是重定向到登录页），
+而 `AccessDeniedException` 会变成空的 403。REST 客户端需要响应体：
 
 ```java
 @Bean
@@ -190,13 +190,13 @@ public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
     return http
         // ... as above ...
         .exceptionHandling(ex -> ex
-            .authenticationEntryPoint((request, response, e) -> {       // 401 — not authenticated
+            .authenticationEntryPoint((request, response, e) -> {       // 401 —— 未认证
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                 response.getWriter().write("""
                     {"success":false,"error":{"code":"UNAUTHORIZED","message":"Authentication required"}}""");
             })
-            .accessDeniedHandler((request, response, e) -> {            // 403 — authenticated, no permission
+            .accessDeniedHandler((request, response, e) -> {            // 403 —— 已认证但无权限
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                 response.getWriter().write("""
@@ -207,10 +207,10 @@ public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 }
 ```
 
-`@RestControllerAdvice` cannot catch these — security filters run **before** the dispatcher servlet,
-so exceptions thrown there never reach your exception handler.
+`@RestControllerAdvice` 无法捕获这些异常 —— 安全过滤器运行在 dispatcher servlet **之前**，
+因此那里抛出的异常不会进入你的异常处理器。
 
-## Auth Controller
+## 认证控制器
 
 ```java
 @RestController
@@ -239,7 +239,7 @@ public class AuthController {
 public record AuthResponse(String accessToken, String refreshToken, long expiresIn) {}
 ```
 
-## Method-Level Security
+## 方法级安全
 
 ```java
 // On service methods
@@ -258,18 +258,18 @@ public User findById(UUID id) { ... }
 ```yaml
 app:
   jwt:
-    secret: ${JWT_SECRET} # min 256-bit base64 encoded key
+    secret: ${JWT_SECRET} # 至少 256 位的 base64 编码密钥
     access-token-expiry: 900000   # 15 minutes
     refresh-token-expiry: 604800000 # 7 days
 ```
 
-## Gotchas
-- Agent uses `HttpSecurity.csrf().disable()` old API — use `AbstractHttpConfigurer::disable`
-- Agent lets `ExpiredJwtException` escape the filter — expired token becomes a 500 instead of 401; catch in filter
-- Agent skips `exceptionHandling()` — clients get empty 401/403 bodies (or a login-page redirect); `@RestControllerAdvice` can't catch filter-level exceptions
-- Agent stores JWT secret in code — always `${JWT_SECRET}` from environment (HS256 needs a ≥256-bit key or `Keys.hmacShaKeyFor` throws `WeakKeyException`)
-- Agent uses `SessionCreationPolicy.IF_REQUIRED` — must be `STATELESS` for JWT
-- Agent forgets `@EnableMethodSecurity` for `@PreAuthorize` to work
-- Agent uses BCrypt strength < 10 — use 12 for production
-- Agent puts token validation logic in controller — belongs in filter
-- Agent puts refresh tokens in localStorage examples — recommend httpOnly cookies or secure storage; refresh tokens are long-lived credentials
+## 常见陷阱
+- Agent 使用旧版 `HttpSecurity.csrf().disable()` API —— 应使用 `AbstractHttpConfigurer::disable`
+- Agent 让 `ExpiredJwtException` 逃出过滤器 —— 过期 token 会变成 500 而不是 401；应在过滤器中捕获
+- Agent 跳过 `exceptionHandling()` —— 客户端会得到空的 401/403 响应（或登录页重定向）；`@RestControllerAdvice` 无法捕获过滤器级异常
+- Agent 把 JWT 密钥写在代码里 —— 始终从环境变量读取 `${JWT_SECRET}`（HS256 需要 ≥256 位密钥，否则 `Keys.hmacShaKeyFor` 会抛出 `WeakKeyException`）
+- Agent 使用 `SessionCreationPolicy.IF_REQUIRED` —— JWT 必须使用 `STATELESS`
+- Agent 忘记 `@EnableMethodSecurity` 导致 `@PreAuthorize` 失效
+- Agent 使用小于 10 的 BCrypt 强度 —— 生产环境应使用 12
+- Agent 把 token 校验逻辑放在控制器里 —— 应放在过滤器中
+- Agent 在示例里把 refresh token 放进 localStorage —— 建议使用 httpOnly cookie 或安全存储；refresh token 是长期凭证

@@ -1,39 +1,39 @@
 ---
 name: mcp-server
 description: >
-  Use when building MCP (Model Context Protocol) servers in Java/Spring Boot. Covers tool
-  registration, resource exposure, prompt templates, and production deployment using the
-  official MCP Java SDK. Use when user mentions MCP, AI agent integration, or tool calling.
+  用于在 Java/Spring Boot 中构建 MCP（Model Context Protocol）服务器。涵盖工具
+  注册、资源暴露、提示模板，以及使用官方 MCP Java SDK 的生产部署。用户提到 MCP、AI Agent
+  集成或工具调用时使用。
 ---
 
-# MCP Server — Java SDK
+# MCP 服务器 —— Java SDK
 
-Official Java SDK: https://github.com/modelcontextprotocol/java-sdk  
-Maintained by Anthropic in collaboration with Spring AI.
+官方 Java SDK：https://github.com/modelcontextprotocol/java-sdk
+由 Anthropic 与 Spring AI 共同维护。
 
-## Dependency
+## 依赖
 
-The standalone SDK reached **1.0.0 GA** (`io.modelcontextprotocol.sdk:mcp`). Most Spring Boot
-apps should use the **Spring AI MCP starter** instead — it auto-configures the server, transport,
-and tool scanning. The starter coordinates were renamed at Spring AI 1.0 GA to `spring-ai-starter-mcp-server-*`.
+独立 SDK 已达到 **1.0.0 GA**（`io.modelcontextprotocol.sdk:mcp`）。大多数 Spring Boot
+应用应改用 **Spring AI MCP starter** —— 它会自动配置服务器、传输层和工具扫描。
+该 starter 的坐标在 Spring AI 1.0 GA 中已重命名为 `spring-ai-starter-mcp-server-*`。
 
 ```xml
-<!-- Recommended for Spring Boot: pick ONE transport starter -->
-<!-- stdio (Claude Desktop / Claude Code launching the jar locally) -->
+<!-- Spring Boot 推荐：请选择一个传输 starter -->
+<!-- stdio（Claude Desktop / Claude Code 在本地启动 jar） -->
 <dependency>
     <groupId>org.springframework.ai</groupId>
     <artifactId>spring-ai-starter-mcp-server</artifactId>
 </dependency>
-<!-- OR remote HTTP (SSE + Streamable-HTTP) over Spring MVC -->
+<!-- 或者通过 Spring MVC 走远程 HTTP（SSE + Streamable-HTTP） -->
 <dependency>
     <groupId>org.springframework.ai</groupId>
     <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
 </dependency>
-<!-- OR reactive: spring-ai-starter-mcp-server-webflux -->
+<!-- 或者响应式：spring-ai-starter-mcp-server-webflux -->
 ```
 
 ```xml
-<!-- Or drive the raw SDK directly (no Spring AI), now at 1.0.0 GA -->
+<!-- 或者直接使用原生 SDK（不经 Spring AI），当前为 1.0.0 GA -->
 <dependency>
     <groupId>io.modelcontextprotocol.sdk</groupId>
     <artifactId>mcp</artifactId>
@@ -41,10 +41,10 @@ and tool scanning. The starter coordinates were renamed at Spring AI 1.0 GA to `
 </dependency>
 ```
 
-> The old `spring-ai-mcp-server-spring-boot-starter` name is dead. GA is `spring-ai-starter-mcp-server`
-> (stdio), `-webmvc` (servlet SSE / Streamable-HTTP), and `-webflux` (reactive).
+> 旧的 `spring-ai-mcp-server-spring-boot-starter` 名称已经失效。GA 版本是 `spring-ai-starter-mcp-server`
+>（stdio）、`-webmvc`（servlet SSE / Streamable-HTTP）以及 `-webflux`（响应式）。
 
-## Minimal MCP Server (stdio transport)
+## 最小 MCP 服务器（stdio 传输）
 
 ```java
 @SpringBootApplication
@@ -63,16 +63,16 @@ public class OrderMcpServer {
 }
 ```
 
-## Defining Tools
+## 定义工具
 
 ```java
-// Tool with typed input/output
+// 带类型输入 / 输出的工具
 private static McpServerFeatures.SyncToolSpecification getOrderTool() {
     var schema = """
         {
           "type": "object",
           "properties": {
-            "orderId": { "type": "string", "description": "UUID of the order" }
+            "orderId": { "type": "string", "description": "订单的 UUID" }
           },
           "required": ["orderId"]
         }
@@ -81,7 +81,7 @@ private static McpServerFeatures.SyncToolSpecification getOrderTool() {
     return McpServerFeatures.SyncToolSpecification.builder()
         .tool(Tool.builder()
             .name("get_order")
-            .description("Get a single order by ID including all line items and status history")
+            .description("通过 ID 获取单个订单，包含所有行项目和状态历史")
             .inputSchema(schema)
             .build())
         .callHandler((exchange, args) -> {
@@ -93,7 +93,7 @@ private static McpServerFeatures.SyncToolSpecification getOrderTool() {
                 ), false);
             } catch (EntityNotFoundException e) {
                 return new CallToolResult(List.of(
-                    new TextContent("Order not found: " + orderId)
+                    new TextContent("未找到订单：" + orderId)
                 ), true); // isError = true
             }
         })
@@ -101,7 +101,7 @@ private static McpServerFeatures.SyncToolSpecification getOrderTool() {
 }
 ```
 
-## Spring Boot Integration (recommended)
+## Spring Boot 集成（推荐）
 
 ```java
 @Configuration
@@ -120,9 +120,9 @@ public class OrderMcpTools {
     private final OrderService orderService;
     private final ObjectMapper objectMapper;
 
-    // Spring AI annotation-based tool registration
-    @Tool(description = "Get order by ID with full line items and status history")
-    public String getOrder(@ToolParam(description = "UUID of the order") String orderId) {
+    // Spring AI 基于注解的工具注册
+    @Tool(description = "通过 ID 获取订单，包含完整行项目和状态历史")
+    public String getOrder(@ToolParam(description = "订单的 UUID") String orderId) {
         try {
             Order order = orderService.findById(UUID.fromString(orderId));
             return objectMapper.writeValueAsString(OrderResponse.from(order));
@@ -131,10 +131,10 @@ public class OrderMcpTools {
         }
     }
 
-    @Tool(description = "List orders for a customer, optionally filtered by status")
+    @Tool(description = "列出某个客户的订单，可按状态筛选")
     public String listOrders(
-        @ToolParam(description = "Customer email address") String email,
-        @ToolParam(description = "Filter by status: PENDING, PROCESSING, SHIPPED, DELIVERED", required = false) String status
+        @ToolParam(description = "客户邮箱地址") String email,
+        @ToolParam(description = "按状态筛选：PENDING、PROCESSING、SHIPPED、DELIVERED", required = false) String status
     ) {
         List<Order> orders = status != null
             ? orderService.findByEmailAndStatus(email, OrderStatus.valueOf(status))
@@ -144,7 +144,7 @@ public class OrderMcpTools {
 }
 ```
 
-## application.yml for MCP Server
+## MCP 服务器的 application.yml
 
 ```yaml
 spring:
@@ -153,18 +153,18 @@ spring:
       server:
         name: order-service-mcp
         version: 1.0.0
-        type: SYNC          # SYNC (blocking) or ASYNC (reactive / WebFlux)
-        # --- stdio: needs spring-ai-starter-mcp-server + banner/console logging OFF ---
-        stdio: true         # framing is over stdin/stdout — nothing else may write there
-        # --- remote: needs the -webmvc or -webflux starter instead ---
-        # protocol: STREAMABLE   # SSE | STREAMABLE | STATELESS (Streamable-HTTP is the 2025-06-18 default)
+        type: SYNC          # SYNC（阻塞）或 ASYNC（响应式 / WebFlux）
+        # --- stdio：需要 spring-ai-starter-mcp-server，并关闭 banner / 控制台日志 ---
+        stdio: true         # 帧协议走 stdin/stdout —— 不能有其他内容写入
+        # --- 远程：则需要 -webmvc 或 -webflux starter ---
+        # protocol: STREAMABLE   # SSE | STREAMABLE | STATELESS（Streamable-HTTP 是 2025-06-18 的默认值）
 ```
 
-> **stdio servers must keep stdout clean.** Any log line, banner, or `System.out.println` corrupts
-> the JSON-RPC framing and the client silently drops the connection. For stdio, set
-> `spring.main.banner-mode=off` and route logging to a file or stderr.
+> **stdio 服务器必须保持 stdout 干净。** 任何日志行、启动横幅或 `System.out.println` 都会破坏
+> JSON-RPC 帧，客户端会静默断开连接。对于 stdio，请设置
+> `spring.main.banner-mode=off`，并将日志输出到文件或 stderr。
 
-## Exposing Resources
+## 暴露资源
 
 ```java
 @Bean
@@ -173,8 +173,8 @@ public List<McpServerFeatures.SyncResourceSpecification> mcpResources(OrderRepos
         McpServerFeatures.SyncResourceSpecification.builder()
             .resource(Resource.builder()
                 .uri("orders://recent")
-                .name("Recent Orders")
-                .description("Last 50 orders across all customers")
+                .name("最近订单")
+                .description("所有客户最近 50 笔订单")
                 .mimeType("application/json")
                 .build())
             .readHandler((exchange, request) -> {
@@ -205,10 +205,10 @@ public List<McpServerFeatures.SyncResourceSpecification> mcpResources(OrderRepos
 }
 ```
 
-## Error Handling Pattern
+## 错误处理模式
 
 ```java
-// Always return structured errors — never throw from tool handlers
+// 始终返回结构化错误 —— 绝不要从工具处理器中抛出异常
 private CallToolResult safeExecute(Supplier<Object> action) {
     try {
         return new CallToolResult(
@@ -219,26 +219,26 @@ private CallToolResult safeExecute(Supplier<Object> action) {
         return errorResult("NOT_FOUND", e.getMessage());
     } catch (Exception e) {
         log.error("Tool execution failed", e);
-        return errorResult("INTERNAL_ERROR", "Unexpected error occurred");
+        return errorResult("INTERNAL_ERROR", "发生了意外错误");
     }
 }
 
 private CallToolResult errorResult(String code, String message) {
     return new CallToolResult(
         List.of(new TextContent(String.format("{\"error\":\"%s\",\"message\":\"%s\"}", code, message))),
-        true // isError flag — agent knows this is an error
+        true // isError 标志 —— agent 会识别这是错误
     );
 }
 ```
 
-## Gotchas
-- Agent generates Python MCP code — always use the Java SDK
-- Agent uses the dead `spring-ai-mcp-server-spring-boot-starter` name — GA is `spring-ai-starter-mcp-server[-webmvc|-webflux]`
-- Agent pins SDK `0.9.0` — the standalone SDK is `1.0.0` GA (or just use the Spring AI starter)
-- Agent logs to stdout on a stdio server — corrupts JSON-RPC framing; banner off, logs to file/stderr
-- Agent forgets `isError = true` in error results — agent can't distinguish errors from data
-- Agent uses `FetchType.EAGER` inside tool handlers — triggers N+1, use projections
-- Agent exposes entities directly — serialize to DTOs before returning
-- Agent ignores `shutdown hooks` — always close the server on JVM shutdown
-- Agent writes vague tool descriptions — the description IS the prompt the model reads; be specific about when to call it and what it returns
-- `stdio` for local tools (Claude Code, Claude Desktop); `-webmvc`/`-webflux` + Streamable-HTTP for remote
+## 常见陷阱
+- Agent 生成 Python MCP 代码 —— 应始终使用 Java SDK
+- Agent 使用已失效的 `spring-ai-mcp-server-spring-boot-starter` 名称 —— GA 版本是 `spring-ai-starter-mcp-server[-webmvc|-webflux]`
+- Agent 锁定 SDK `0.9.0` —— 独立 SDK 的 GA 版本是 `1.0.0`（或者直接使用 Spring AI starter）
+- Agent 在 stdio 服务器上把日志写到 stdout —— 会破坏 JSON-RPC 帧；请关闭 banner 并把日志写到文件 / stderr
+- Agent 在错误结果中忘记设置 `isError = true` —— agent 无法区分错误和数据
+- Agent 在工具处理器里使用 `FetchType.EAGER` —— 会触发 N+1，应使用投影
+- Agent 直接暴露实体 —— 返回前应序列化为 DTO
+- Agent 忽略 `shutdown hooks` —— JVM 关闭时应始终关闭服务器
+- Agent 写出含糊的工具描述 —— 这个描述就是模型读取的提示词；应明确说明何时调用以及返回什么
+- `stdio` 适用于本地工具（Claude Code、Claude Desktop）；`-webmvc`/`-webflux` + Streamable-HTTP 适用于远程

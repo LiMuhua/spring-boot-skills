@@ -1,14 +1,14 @@
 ---
 name: hateoas
 description: >
-  Use when adding hypermedia links to REST responses, building self-describing APIs,
-  or implementing Spring HATEOAS. Use when you see EntityModel, CollectionModel, or
-  RepresentationModel in the project.
+  用于为 REST 响应添加超媒体链接、构建自描述 API，
+  或实现 Spring HATEOAS。看到项目中出现 EntityModel、CollectionModel 或
+  RepresentationModel 时使用。
 ---
 
 # Spring HATEOAS
 
-## Dependency
+## 依赖
 
 ```xml
 <dependency>
@@ -17,12 +17,12 @@ description: >
 </dependency>
 ```
 
-## When to Add Links
+## 何时添加链接
 
-- `self` — always, on every resource response
-- `collection` — link back to the list endpoint
-- `related resources` — when a client commonly needs to navigate to them
-- `actions` — links to state transitions (e.g., `cancel`, `ship`) when valid for current state
+- `self` —— 始终添加，适用于每个资源响应
+- `collection` —— 指向列表端点的链接
+- `related resources` —— 当客户端通常需要跳转到这些资源时添加
+- `actions` —— 当当前状态允许时，添加状态转换链接（例如 `cancel`、`ship`）
 
 ## Resource Model
 
@@ -33,20 +33,20 @@ public class OrderModel extends RepresentationModel<OrderModel> {
     private final String customerEmail;
     private final Instant createdAt;
 
-    // Static factory with links
+    // 带链接的静态工厂方法
     public static OrderModel from(Order order) {
         OrderModel model = new OrderModel(
             order.getId(), order.getStatus().name(),
             order.getCustomerEmail(), order.getCreatedAt()
         );
 
-        // Self link — always
+        // 自链接 —— 始终添加
         model.add(linkTo(methodOn(OrderController.class).getById(order.getId())).withSelfRel());
 
-        // Collection link
+        // 集合链接
         model.add(linkTo(methodOn(OrderController.class).list(null)).withRel("orders"));
 
-        // Conditional action links based on state
+        // 根据状态添加条件性动作链接
         if (order.getStatus() == OrderStatus.PENDING) {
             model.add(linkTo(methodOn(OrderController.class)
                 .cancelOrder(order.getId())).withRel("cancel"));
@@ -61,7 +61,7 @@ public class OrderModel extends RepresentationModel<OrderModel> {
 }
 ```
 
-## Controller
+## 控制器
 
 ```java
 @RestController
@@ -86,7 +86,7 @@ public class OrderController {
             linkTo(methodOn(OrderController.class).list(pageable)).withSelfRel()
         );
 
-        // Pagination links
+        // 分页链接
         if (orders.hasNext()) {
             collection.add(linkTo(methodOn(OrderController.class)
                 .list(pageable.next())).withRel(IanaLinkRelations.NEXT));
@@ -101,7 +101,7 @@ public class OrderController {
 }
 ```
 
-## Response Shape
+## 响应结构
 
 ```json
 {
@@ -116,10 +116,10 @@ public class OrderController {
 }
 ```
 
-## RepresentationModelAssembler Pattern
-- Spring's recommended way to build HATEOAS models from entities
-- Implements `RepresentationModelAssembler<Entity, Model>` — reusable across controllers
-- Inject the assembler into controllers instead of calling `Model.from()` directly
+## RepresentationModelAssembler 模式
+- Spring 推荐的从实体构建 HATEOAS 模型的方式
+- 实现 `RepresentationModelAssembler<Entity, Model>` —— 可在多个控制器间复用
+- 将 assembler 注入控制器，而不是直接调用 `Model.from()`
 
 ```java
 @Component
@@ -140,9 +140,9 @@ public class OrderModelAssembler implements RepresentationModelAssembler<Order, 
 }
 ```
 
-## PagedModel for Paginated Collections
-- Use `PagedResourcesAssembler` for automatic pagination links (first, prev, next, last)
-- Inject `PagedResourcesAssembler<Order>` into controllers — Spring creates it automatically
+## 用于分页集合的 PagedModel
+- 使用 `PagedResourcesAssembler` 自动生成分页链接（first、prev、next、last）
+- 将 `PagedResourcesAssembler<Order>` 注入控制器 —— Spring 会自动创建它
 
 ```java
 @GetMapping
@@ -155,10 +155,10 @@ public ResponseEntity<PagedModel<EntityModel<OrderResponse>>> list(
 }
 ```
 
-## Gotchas
-- Agent adds all links regardless of state — only add action links when the action is valid
-- Agent hardcodes URLs in links — always use `linkTo(methodOn(...))` for type-safe links
-- Agent returns plain DTO — wrap in `EntityModel.of(dto, links...)` or extend `RepresentationModel`
-- Agent puts link logic in controller — extract to `RepresentationModelAssembler`
-- Agent manually builds pagination links — use `PagedResourcesAssembler` instead
-- Agent forgets `self` link — every resource must have a `self` link
+## 常见陷阱
+- Agent 不考虑状态就添加所有链接 —— 只有在动作有效时才添加动作链接
+- Agent 在链接中硬编码 URL —— 应始终使用 `linkTo(methodOn(...))` 以获得类型安全链接
+- Agent 返回普通 DTO —— 应包装为 `EntityModel.of(dto, links...)` 或继承 `RepresentationModel`
+- Agent 将链接逻辑放在控制器里 —— 应提取到 `RepresentationModelAssembler`
+- Agent 手工构建分页链接 —— 应改用 `PagedResourcesAssembler`
+- Agent 忘记 `self` 链接 —— 每个资源都必须有 `self` 链接

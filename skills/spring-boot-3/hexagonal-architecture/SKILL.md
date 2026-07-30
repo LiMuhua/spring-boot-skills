@@ -1,35 +1,35 @@
 ---
 name: hexagonal-architecture
 description: >
-  Use when the project follows hexagonal (ports & adapters) architecture. Prevents domain
-  code from depending on Spring or JPA. Use when you see packages like domain/, application/,
-  infrastructure/, or adapters/ in the project structure.
+  用于项目采用六边形（端口与适配器）架构时。防止领域
+  代码依赖 Spring 或 JPA。看到项目结构中有 domain/、
+  application/、infrastructure/ 或 adapters/ 包时使用。
 ---
 
-# Hexagonal Architecture
+# 六边形架构
 
-## Package Structure
+## 包结构
 
 ```
 src/main/java/com/example/
 ├── domain/                     ← Pure Java. Zero framework dependencies.
-│   ├── model/                  ← Entities, value objects, aggregates
+│   ├── model/                  ← 实体、值对象、聚合
 │   ├── port/
-│   │   ├── in/                 ← Use case interfaces (driving ports)
-│   │   └── out/                ← Repository/external interfaces (driven ports)
-│   └── service/                ← Domain services (pure business logic)
-├── application/                ← Orchestrates use cases. Spring allowed here.
-│   └── usecase/                ← @Service implementations of domain ports
-└── infrastructure/             ← All framework/DB/HTTP details
-    ├── persistence/            ← JPA adapters implementing out ports
-    ├── web/                    ← REST controllers (driving adapters)
-    └── external/               ← HTTP clients, messaging adapters
+│   │   ├── in/                 ← 用例接口（驱动端口）
+│   │   └── out/                ← 仓储 / 外部接口（被驱动端口）
+│   └── service/                ← 领域服务（纯业务逻辑）
+├── application/                ← 编排用例。这里允许使用 Spring。
+│   └── usecase/                ← 领域端口的 @Service 实现
+└── infrastructure/             ← 所有框架 / 数据库 / HTTP 细节
+    ├── persistence/            ← 实现 out 端口的 JPA 适配器
+    ├── web/                    ← REST 控制器（驱动适配器）
+    └── external/               ← HTTP 客户端、消息适配器
 ```
 
-## Domain Layer — Zero Spring
+## 领域层 —— 零 Spring
 
 ```java
-// domain/model/Order.java — pure Java, no annotations
+// domain/model/Order.java —— 纯 Java，没有注解
 public class Order {
     private final OrderId id;
     private final CustomerId customerId;
@@ -53,20 +53,20 @@ public class Order {
         items.add(new OrderItem(productId, quantity, price));
     }
 
-    // Getters only — no setters
+    // 只有 getter —— 没有 setter
 }
 
-// domain/model/OrderId.java — value object
+// domain/model/OrderId.java —— 值对象
 public record OrderId(UUID value) {
     public static OrderId generate() { return new OrderId(UUID.randomUUID()); }
     public static OrderId of(String value) { return new OrderId(UUID.fromString(value)); }
 }
 ```
 
-## Ports — Interfaces Only
+## 端口 —— 只保留接口
 
 ```java
-// domain/port/in/CreateOrderUseCase.java — driving port
+// domain/port/in/CreateOrderUseCase.java —— 驱动端口
 public interface CreateOrderUseCase {
     Order createOrder(CreateOrderCommand command);
 }
@@ -74,31 +74,31 @@ public interface CreateOrderUseCase {
 // domain/port/in/CreateOrderCommand.java
 public record CreateOrderCommand(CustomerId customerId, List<OrderItemData> items) {}
 
-// domain/port/out/OrderRepository.java — driven port
+// domain/port/out/OrderRepository.java —— 被驱动端口
 public interface OrderRepository {
     Order save(Order order);
     Optional<Order> findById(OrderId id);
     List<Order> findByCustomer(CustomerId customerId);
 }
 
-// domain/port/out/InventoryPort.java — driven port
+// domain/port/out/InventoryPort.java —— 被驱动端口
 public interface InventoryPort {
     void reserve(List<OrderItem> items);
     void release(List<OrderItem> items);
 }
 ```
 
-## Application Layer — Use Case Implementation
+## 应用层 —— 用例实现
 
 ```java
 // application/usecase/CreateOrderService.java
-@Service  // Spring allowed here
+@Service  // 这里允许使用 Spring
 @RequiredArgsConstructor
 @Transactional
 public class CreateOrderService implements CreateOrderUseCase {
 
-    private final OrderRepository orderRepository;   // domain port (not JPA repo)
-    private final InventoryPort inventoryPort;        // domain port
+    private final OrderRepository orderRepository;   // 领域端口（不是 JPA repo）
+    private final InventoryPort inventoryPort;        // 领域端口
 
     @Override
     public Order createOrder(CreateOrderCommand command) {
@@ -111,10 +111,10 @@ public class CreateOrderService implements CreateOrderUseCase {
 }
 ```
 
-## Infrastructure — Adapters
+## 基础设施 —— 适配器
 
 ```java
-// infrastructure/persistence/JpaOrderRepository.java — implements domain port
+// infrastructure/persistence/JpaOrderRepository.java —— 实现领域端口
 @Repository
 @RequiredArgsConstructor
 public class JpaOrderRepository implements OrderRepository {
@@ -134,16 +134,16 @@ public class JpaOrderRepository implements OrderRepository {
     }
 }
 
-// Separate Spring Data interface — infrastructure detail
+// 单独的 Spring Data 接口 —— 基础设施细节
 interface SpringDataOrderRepository extends JpaRepository<OrderJpaEntity, UUID> {}
 
-// infrastructure/web/OrderController.java — driving adapter
+// infrastructure/web/OrderController.java —— 驱动适配器
 @RestController
 @RequestMapping("/api/v1/orders")
 @RequiredArgsConstructor
 public class OrderController {
 
-    private final CreateOrderUseCase createOrderUseCase; // injects use case port
+    private final CreateOrderUseCase createOrderUseCase; // 注入用例端口
 
     @PostMapping
     public ResponseEntity<ApiResponse<OrderResponse>> create(@Valid @RequestBody CreateOrderRequest request) {
@@ -153,9 +153,9 @@ public class OrderController {
 }
 ```
 
-## Gotchas
-- Agent imports `javax.persistence` in domain classes — domain must be framework-free
-- Agent injects `JpaRepository` directly into use cases — use domain port interfaces
-- Agent puts `@Transactional` on domain services — belongs in application layer
-- Agent mixes driving and driven ports — `port/in` = what app offers, `port/out` = what app needs
-- Agent creates anemic domain with only getters/setters — behavior belongs on domain objects
+## 常见陷阱
+- Agent 在领域类中导入 `javax.persistence` —— 领域层必须与框架无关
+- Agent 直接把 `JpaRepository` 注入用例 —— 应使用领域端口接口
+- Agent 把 `@Transactional` 放在领域服务上 —— 它应属于应用层
+- Agent 混淆驱动端口与被驱动端口 —— `port/in` = 应用提供的能力，`port/out` = 应用需要的能力
+- Agent 创建只有 getter/setter 的贫血领域模型 —— 行为应该存在于领域对象上

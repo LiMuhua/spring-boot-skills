@@ -1,13 +1,13 @@
 ---
 name: multi-module-maven
 description: >
-  Use when working in a multi-module Maven project. Covers parent POM conventions,
-  shared dependency management, inter-module rules, and build ordering.
+  用于处理多模块 Maven 项目。涵盖父 POM 约定、
+  共享依赖管理、模块间规则以及构建顺序。
 ---
 
-# Multi-Module Maven
+# 多模块 Maven
 
-## Typical Structure
+## 典型结构
 
 ```
 my-app/
@@ -22,7 +22,7 @@ my-app/
     └── pom.xml
 ```
 
-## Parent POM
+## 父 POM
 
 ```xml
 <!-- pom.xml (parent) -->
@@ -45,17 +45,17 @@ my-app/
         <version>3.3.0</version>
     </parent>
 
-    <!-- Shared versions — all modules inherit -->
+    <!-- 共享版本 —— 所有模块继承 -->
     <properties>
         <java.version>21</java.version>
         <mapstruct.version>1.6.0</mapstruct.version>
         <testcontainers.version>1.19.8</testcontainers.version>
     </properties>
 
-    <!-- Dependency management — centralizes versions, NOT adding to classpath -->
+    <!-- 依赖管理 —— 统一版本，不会把依赖加入 classpath -->
     <dependencyManagement>
         <dependencies>
-            <!-- Inter-module dependencies -->
+            <!-- 模块间依赖 -->
             <dependency>
                 <groupId>com.example</groupId>
                 <artifactId>my-app-domain</artifactId>
@@ -66,7 +66,7 @@ my-app/
                 <artifactId>my-app-application</artifactId>
                 <version>${project.version}</version>
             </dependency>
-            <!-- Third-party versions -->
+            <!-- 第三方版本 -->
             <dependency>
                 <groupId>org.mapstruct</groupId>
                 <artifactId>mapstruct</artifactId>
@@ -75,7 +75,7 @@ my-app/
         </dependencies>
     </dependencyManagement>
 
-    <!-- Shared plugins -->
+    <!-- 共享插件 -->
     <build>
         <pluginManagement>
             <plugins>
@@ -104,7 +104,7 @@ my-app/
 </project>
 ```
 
-## Child Module POM (domain — no Spring)
+## 子模块 POM（domain —— 无 Spring）
 
 ```xml
 <project>
@@ -117,7 +117,7 @@ my-app/
     <artifactId>my-app-domain</artifactId>
 
     <dependencies>
-        <!-- No Spring. No JPA. Pure Java only. -->
+        <!-- 不要 Spring。不要 JPA。只保留纯 Java。 -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
@@ -127,7 +127,7 @@ my-app/
 </project>
 ```
 
-## Child Module POM (web — the runnable app)
+## 子模块 POM（web —— 可运行应用）
 
 ```xml
 <project>
@@ -151,7 +151,7 @@ my-app/
 
     <build>
         <plugins>
-            <!-- Only in the runnable module, not parent -->
+            <!-- 只放在可运行模块中，不要放在父模块 -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
@@ -161,18 +161,18 @@ my-app/
 </project>
 ```
 
-## Dependency Rules
+## 依赖规则
 
-| Module | Can depend on | Cannot depend on |
+| 模块 | 可以依赖 | 不能依赖 |
 |--------|---------------|------------------|
-| `domain` | Nothing | Everything |
-| `application` | `domain` | `infrastructure`, `web` |
-| `infrastructure` | `domain`, `application` | `web` |
-| `web` | All modules | — |
+| `domain` | 无 | 所有其他模块 |
+| `application` | `domain` | `infrastructure`、`web` |
+| `infrastructure` | `domain`、`application` | `web` |
+| `web` | 所有模块 | — |
 
-## Gotchas
-- Agent puts `spring-boot-maven-plugin` in parent POM — only in the runnable module
-- Agent adds `<dependencies>` in parent instead of `<dependencyManagement>` — adds to all modules' classpath
-- Agent creates circular dependencies between modules — enforce the dependency direction above
-- Agent imports Spring in `domain` module — domain must be framework-free
-- Agent uses `${project.version}` for inter-module versions — correct, but update parent version to update all
+## 常见陷阱
+- Agent 把 `spring-boot-maven-plugin` 放进父 POM —— 只应放在可运行模块里
+- Agent 在父 POM 中添加 `<dependencies>` 而不是 `<dependencyManagement>` —— 会把依赖加入所有模块的 classpath
+- Agent 在模块之间创建循环依赖 —— 应遵守上面的依赖方向
+- Agent 在 `domain` 模块中引入 Spring —— domain 必须与框架无关
+- Agent 用 `${project.version}` 管理模块间版本 —— 这是对的，但要通过更新父版本来同步所有模块

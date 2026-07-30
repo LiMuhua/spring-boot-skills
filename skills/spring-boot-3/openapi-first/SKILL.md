@@ -1,14 +1,13 @@
 ---
 name: openapi-first
 description: >
-  Use when the project follows API-first / OpenAPI-first approach: generating controller
-  interfaces, DTOs, and clients from an OpenAPI spec. Use when you see openapi.yaml,
-  openapi-generator-maven-plugin, or ApiDelegate pattern in the project.
+  用于项目采用 API-first / OpenAPI-first 方法：从 OpenAPI 规范生成控制器
+  接口、DTO 和客户端。看到 openapi.yaml、openapi-generator-maven-plugin 或项目中的 ApiDelegate 模式时使用。
 ---
 
-# OpenAPI-First Development
+# OpenAPI-First 开发
 
-## Maven Plugin Setup
+## Maven 插件配置
 
 ```xml
 <plugin>
@@ -41,7 +40,7 @@ description: >
 </plugin>
 ```
 
-## OpenAPI Spec Example
+## OpenAPI 规范示例
 
 ```yaml
 # src/main/resources/openapi.yaml
@@ -128,11 +127,11 @@ components:
             $ref: '#/components/schemas/ApiError'
 ```
 
-## Implementing the Delegate
+## 实现 Delegate
 
 ```java
-// Generated: OrdersApi interface with delegate
-// Your implementation — never modify generated files
+// 已生成：带 delegate 的 OrdersApi 接口
+// 你的实现 —— 绝不要修改生成文件
 
 @Service
 @RequiredArgsConstructor
@@ -155,15 +154,15 @@ public class OrdersApiDelegateImpl implements OrdersApiDelegate {
 }
 ```
 
-## .gitignore — Never Commit Generated Files
+## .gitignore —— 切勿提交生成文件
 
 ```gitignore
 target/generated-sources/openapi/
 ```
 
-## Gotchas
-- Agent modifies generated controller files — NEVER modify generated code, implement delegate
-- Agent generates code without `useSpringBoot3=true` — uses old `javax.*` imports
-- Agent commits generated sources — add to `.gitignore`, generate on build
-- Agent skips `skipDefaultInterface=true` — generates default methods that hide missing impls
-- Agent mixes generated models with hand-written models — keep them separate
+## 常见陷阱
+- Agent 修改了生成的控制器文件 —— 绝不要修改生成代码，应实现 delegate
+- Agent 生成代码时没有设置 `useSpringBoot3=true` —— 会使用旧的 `javax.*` 导入
+- Agent 提交生成源码 —— 加入 `.gitignore`，并在构建时生成
+- Agent 跳过了 `skipDefaultInterface=true` —— 会生成掩盖缺失实现的默认方法
+- Agent 将生成模型与手写模型混用 —— 应将它们分离

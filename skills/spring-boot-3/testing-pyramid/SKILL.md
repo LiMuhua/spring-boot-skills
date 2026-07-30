@@ -1,13 +1,12 @@
 ---
 name: testing-pyramid
 description: >
-  Use when writing tests of any kind — unit, slice, or integration. Covers test structure,
-  naming conventions, Mockito patterns, @WebMvcTest, @DataJpaTest, and Testcontainers setup.
+  用于编写各种测试——单元测试、切片测试或集成测试。涵盖测试结构、
+  命名约定、Mockito 模式、@WebMvcTest、@DataJpaTest 以及 Testcontainers 配置。
 ---
+# 测试金字塔
 
-# Testing Pyramid
-
-## Structure
+## 结构
 
 ```
 Unit Tests         — fast, no Spring context, mock dependencies    (70%)
@@ -15,7 +14,7 @@ Slice Tests        — partial Spring context (@WebMvcTest, @DataJpaTest) (20%)
 Integration Tests  — full context + real DB via Testcontainers     (10%)
 ```
 
-## Unit Tests — Services
+## 单元测试 —— 服务层
 
 ```java
 @ExtendWith(MockitoExtension.class)
@@ -28,16 +27,16 @@ class OrderServiceTest {
 
     @Test
     void createOrder_whenItemsAvailable_shouldSaveAndReturnOrder() {
-        // Given
+        // 前置条件
         var request = new CreateOrderRequest("user@example.com", List.of(new OrderItemRequest(UUID.randomUUID(), 2)));
         var savedOrder = Order.create("user@example.com");
         when(orderRepository.save(any(Order.class))).thenReturn(savedOrder);
         doNothing().when(inventoryService).reserve(any());
 
-        // When
+        // 执行
         Order result = orderService.createOrder(request);
 
-        // Then
+        // 断言
         assertThat(result).isNotNull();
         assertThat(result.getCustomerEmail()).isEqualTo("user@example.com");
         verify(inventoryService).reserve(request.items());
@@ -46,12 +45,12 @@ class OrderServiceTest {
 
     @Test
     void createOrder_whenInventoryUnavailable_shouldThrowException() {
-        // Given
+        // 前置条件
         var request = new CreateOrderRequest("user@example.com", List.of());
         doThrow(new InsufficientInventoryException("Out of stock"))
             .when(inventoryService).reserve(any());
 
-        // When / Then
+        // 执行 / 断言
         assertThatThrownBy(() -> orderService.createOrder(request))
             .isInstanceOf(InsufficientInventoryException.class)
             .hasMessage("Out of stock");
@@ -59,7 +58,7 @@ class OrderServiceTest {
 }
 ```
 
-## Slice Tests — Controllers (@WebMvcTest)
+## 切片测试 —— 控制器（@WebMvcTest）
 
 ```java
 @WebMvcTest(OrderController.class)
@@ -91,7 +90,7 @@ class OrderControllerTest {
     void createOrder_withInvalidRequest_shouldReturn400() throws Exception {
         mockMvc.perform(post("/api/v1/orders")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{}")) // missing required fields
+                .content("{}"))                 // 缺少必填字段
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.success").value(false))
             .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"));
@@ -99,7 +98,7 @@ class OrderControllerTest {
 }
 ```
 
-## Slice Tests — Repositories (@DataJpaTest)
+## 切片测试 —— 仓储（@DataJpaTest）
 
 ```java
 @DataJpaTest
@@ -111,26 +110,26 @@ class OrderRepositoryTest {
 
     @Test
     void findByStatus_shouldReturnMatchingOrders() {
-        // Given
+        // 前置条件
         var order1 = orderRepository.save(Order.create("a@example.com"));
         var order2 = orderRepository.save(Order.create("b@example.com"));
         order2.ship(); // change status
         orderRepository.save(order2);
 
-        // When
+        // 执行
         List<Order> pending = orderRepository.findByStatus(OrderStatus.PENDING, Pageable.unpaged()).getContent();
 
-        // Then
+        // 断言
         assertThat(pending).hasSize(1);
         assertThat(pending.get(0).getCustomerEmail()).isEqualTo("a@example.com");
     }
 }
 ```
 
-## Integration Tests — Testcontainers
+## 集成测试 —— Testcontainers
 
 ```java
-// Shared config — reuse container across tests
+// 共享配置 —— 在测试之间复用容器
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfig {
 
@@ -141,7 +140,7 @@ public class TestcontainersConfig {
     }
 }
 
-// Full integration test
+// 完整集成测试
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfig.class)
 class OrderIntegrationTest {
@@ -151,27 +150,27 @@ class OrderIntegrationTest {
 
     @Test
     void createAndRetrieveOrder_endToEnd() {
-        // Create
+        // 创建
         var createRequest = new CreateOrderRequest("user@example.com", List.of());
         var createResponse = restTemplate.postForEntity("/api/v1/orders", createRequest, ApiResponse.class);
         assertThat(createResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
-        // Retrieve
-        // ... assert persisted correctly
+        // 读取
+        // ... 断言已正确持久化
     }
 }
 ```
 
-## Naming Convention
+## 命名约定
 
 ```
-// Method name: methodName_condition_expectedBehavior
+// 方法名：methodName_condition_expectedBehavior
 createOrder_whenItemsAvailable_shouldSaveOrder()
 findById_whenOrderNotFound_shouldThrowNotFoundException()
 login_withInvalidCredentials_shouldReturn401()
 ```
 
-## Testcontainers Dependencies
+## Testcontainers 依赖
 
 ```xml
 <dependency>
@@ -186,11 +185,12 @@ login_withInvalidCredentials_shouldReturn401()
 </dependency>
 ```
 
-## Gotchas
-- Agent uses `@SpringBootTest` for everything — use slices for speed
-- Agent uses `H2` in-memory DB for `@DataJpaTest` — use Testcontainers for accuracy
-- Agent uses `@MockBean` — deprecated since Spring Boot 3.4; use `@MockitoBean` (and `@MockitoSpyBean` for spies)
-- Agent uses `Mockito.mock()` instead of `@Mock` — use annotations with `@ExtendWith(MockitoExtension.class)`
-- Agent forgets `@WithMockUser` on controller tests — security filter blocks all requests
-- Agent uses `assertEquals` from JUnit — use AssertJ (`assertThat(...).isEqualTo(...)`)
-- Agent names tests `test_createOrder()` — use `createOrder_condition_expected()` pattern
+## 常见陷阱
+
+- Agent 对所有场景都使用 `@SpringBootTest` —— 应优先使用切片测试以提升速度
+- Agent 在 `@DataJpaTest` 中使用 `H2` 内存数据库 —— 应用 Testcontainers 以提高准确性
+- Agent 使用 `@MockBean` —— 自 Spring Boot 3.4 起已弃用；请使用 `@MockitoBean`（mock 代理请用 `@MockitoSpyBean`）
+- Agent 使用 `Mockito.mock()` 而不是 `@Mock` —— 配合 `@ExtendWith(MockitoExtension.class)` 使用注解
+- Agent 在控制器测试中忘记加 `@WithMockUser` —— 安全过滤器会拦截所有请求
+- Agent 使用 JUnit 的 `assertEquals` —— 改用 AssertJ（`assertThat(...).isEqualTo(...)`）
+- Agent 将测试命名为 `test_createOrder()` —— 应使用 `createOrder_condition_expected()` 模式

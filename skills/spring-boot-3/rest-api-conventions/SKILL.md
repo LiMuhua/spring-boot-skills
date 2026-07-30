@@ -1,15 +1,15 @@
 ---
 name: rest-api-conventions
 description: >
-  Use when generating REST controllers, response wrappers, DTOs, error handlers, or any
-  HTTP-facing code. Defines response envelope, HTTP status mapping, pagination, and versioning.
+  用于生成 REST 控制器、响应包装器、DTO、错误处理器或任何
+  面向 HTTP 的代码。定义响应包装、HTTP 状态映射、分页和版本管理。
 ---
 
-# REST API Conventions
+# REST API 约定
 
-## Response Envelope
+## 响应包装
 
-All endpoints return a consistent envelope:
+所有端点都返回统一的包装结构：
 
 ```json
 {
@@ -20,7 +20,7 @@ All endpoints return a consistent envelope:
 }
 ```
 
-Error response:
+错误响应：
 ```json
 {
   "success": false,
@@ -34,7 +34,7 @@ Error response:
 }
 ```
 
-## ApiResponse Wrapper
+## ApiResponse 包装器
 
 ```java
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -56,9 +56,9 @@ public record ApiResponse<T>(
 public record ApiError(String code, String message, List<String> details) {}
 ```
 
-## HTTP Status Mapping
+## HTTP 状态映射
 
-| Scenario | Status |
+| 场景 | 状态码 |
 |----------|--------|
 | GET — found | 200 |
 | POST — created resource | 201 |
@@ -71,13 +71,13 @@ public record ApiError(String code, String message, List<String> details) {}
 | Conflict (duplicate) | 409 |
 | Unhandled server error | 500 |
 
-## URL Conventions
+## URL 约定
 
-- **Plural nouns** for resources: `/orders`, `/users`, `/products`
-- **Kebab-case** for multi-word: `/order-items`, not `/orderItems`
-- **Versioning in path**: `/api/v1/orders`
-- **Nested resources** max 2 levels: `/orders/{id}/items` ✅, `/orders/{id}/items/{itemId}/notes` ❌ — flatten to `/order-item-notes/{id}`
-- **IDs as UUIDs** in path, never auto-increment integers exposed in URL
+- **资源使用复数名词**：`/orders`、`/users`、`/products`
+- **多词路径使用 kebab-case**：`/order-items`，不要用 `/orderItems`
+- **路径中包含版本号**：`/api/v1/orders`
+- **嵌套资源最多 2 层**：`/orders/{id}/items` ✅，`/orders/{id}/items/{itemId}/notes` ❌ —— 应扁平化为 `/order-item-notes/{id}`
+- **路径中的 ID 使用 UUID**，绝不要暴露自增整数
 
 ```
 GET    /api/v1/orders              → list (paginated)
@@ -89,7 +89,7 @@ DELETE /api/v1/orders/{id}         → delete
 GET    /api/v1/orders/{id}/items   → nested resource
 ```
 
-## Pagination
+## 分页
 
 ```json
 {
@@ -105,7 +105,7 @@ GET    /api/v1/orders/{id}/items   → nested resource
 }
 ```
 
-Query params: `?page=0&size=20&sort=createdAt,desc`
+查询参数：`?page=0&size=20&sort=createdAt,desc`
 
 Use Spring Data `Pageable` in controllers:
 ```java
@@ -115,8 +115,7 @@ public ApiResponse<Page<OrderResponse>> list(Pageable pageable) {
 }
 ```
 
-**Cap the page size.** A bare `Pageable` accepts `?size=100000` from any client — one request can
-drag your whole table into memory. Spring's default cap is 2000, still too high for most APIs:
+**请限制页大小。** 直接暴露的 `Pageable` 会接受任意客户端传入的 `?size=100000` —— 一次请求就可能把整张表拖进内存。Spring 默认上限是 2000，对大多数 API 来说仍然过高：
 
 ```yaml
 spring:
@@ -124,10 +123,10 @@ spring:
     web:
       pageable:
         default-page-size: 20
-        max-page-size: 100   # requests above this are silently clamped
+        max-page-size: 100   # 高于此值的请求会被静默截断
 ```
 
-## Global Exception Handler
+## 全局异常处理器
 
 ```java
 @RestControllerAdvice
@@ -154,10 +153,10 @@ public class GlobalExceptionHandler {
 }
 ```
 
-## Gotchas
-- Agent returns raw objects without envelope — always wrap in `ApiResponse.ok(...)`
-- Agent uses `ResponseEntity<Map<String, Object>>` for errors — use `ApiResponse`
-- Agent puts exception handlers in controllers — always use `@RestControllerAdvice`
-- Agent uses `Long` IDs in URLs — use `UUID`
-- Agent accepts unbounded `Pageable` — set `spring.data.web.pageable.max-page-size` or one request can pull the whole table
-- Agent returns `Page<Entity>` serialized directly — exposes Hibernate internals; map to DTOs first
+## 常见陷阱
+- Agent 返回未包装的原始对象 —— 始终使用 `ApiResponse.ok(...)`
+- Agent 用 `ResponseEntity<Map<String, Object>>` 表示错误 —— 应使用 `ApiResponse`
+- Agent 把异常处理器放在控制器里 —— 始终使用 `@RestControllerAdvice`
+- Agent 在 URL 中使用 `Long` ID —— 应使用 `UUID`
+- Agent 接受无限制的 `Pageable` —— 请设置 `spring.data.web.pageable.max-page-size`，否则一次请求可能拉取整张表
+- Agent 直接序列化 `Page<Entity>` —— 会暴露 Hibernate 内部实现；应先映射为 DTO

@@ -1,15 +1,15 @@
 ---
 name: problem-details-rfc9457
 description: >
-  Use when implementing error handling, exception mappers, or error response formatting.
-  Enforces RFC 9457 (Problem Details for HTTP APIs) using Spring's built-in ProblemDetail.
+  用于实现错误处理、异常映射器或错误响应格式化。
+  使用 Spring 内置的 `ProblemDetail` 强制遵循 RFC 9457（HTTP API 的问题详情）。
 ---
 
-# Problem Details — RFC 9457
+# Problem Details —— RFC 9457
 
-Spring Boot 3.x includes native RFC 9457 support via `ProblemDetail`.
+Spring Boot 3.x 通过 `ProblemDetail` 原生支持 RFC 9457。
 
-## Enable in application.yml
+## 在 application.yml 中启用
 
 ```yaml
 spring:
@@ -18,7 +18,7 @@ spring:
       enabled: true  # enables Spring's built-in RFC 9457 handler
 ```
 
-## ProblemDetail Response Shape
+## ProblemDetail 响应结构
 
 ```json
 {
@@ -32,7 +32,7 @@ spring:
 }
 ```
 
-## Global Exception Handler
+## 全局异常处理器
 
 ```java
 @RestControllerAdvice
@@ -84,17 +84,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setTitle("Internal Server Error");
         problem.setInstance(URI.create(request.getRequestURI()));
         problem.setProperty("timestamp", Instant.now());
-        // Don't expose ex.getMessage() in production — log it instead
+        // 不要在生产环境暴露 ex.getMessage() —— 应改为记录日志
         log.error("Unhandled exception at {}", request.getRequestURI(), ex);
         return problem;
     }
 }
 ```
 
-## Custom Domain Exceptions
+## 自定义领域异常
 
 ```java
-// Base exception
+// 基础异常
 public abstract class DomainException extends RuntimeException {
     private final String errorCode;
 
@@ -106,7 +106,7 @@ public abstract class DomainException extends RuntimeException {
     public String getErrorCode() { return errorCode; }
 }
 
-// Specific exceptions
+// 具体异常
 public class OrderNotFoundException extends DomainException {
     public OrderNotFoundException(UUID orderId) {
         super("ORDER_NOT_FOUND", "Order not found: " + orderId);
@@ -122,26 +122,26 @@ public class InsufficientInventoryException extends DomainException {
 }
 ```
 
-## Content Negotiation
+## 内容协商
 
-Clients can request problem details explicitly with `Accept: application/problem+json`. Spring handles this automatically when `problemdetails.enabled: true` — your handler returns `ProblemDetail` and Spring sets the correct `Content-Type: application/problem+json`.
+客户端可以通过 `Accept: application/problem+json` 显式请求问题详情。启用 `problemdetails.enabled: true` 后，Spring 会自动处理这一点 —— 你的处理器返回 `ProblemDetail`，Spring 会设置正确的 `Content-Type: application/problem+json`。
 
-## ProblemDetail vs ApiResponse Envelope
+## ProblemDetail 与 ApiResponse 包装的取舍
 
-| Use Case | Approach |
+| 使用场景 | 方案 |
 |---|---|
-| Error responses only | ProblemDetail (RFC 9457) |
-| All responses (success + error) | ApiResponse envelope |
-| Public API with diverse clients | ProblemDetail — RFC standard |
-| Internal microservices | Either — be consistent across services |
+| 仅错误响应 | ProblemDetail（RFC 9457） |
+| 所有响应（成功 + 错误） | ApiResponse 包装 |
+| 面向多样化客户端的公开 API | ProblemDetail —— RFC 标准 |
+| 内部微服务 | 两者皆可 —— 但服务间要保持一致 |
 
-Choose one approach per project. Don't mix `ApiResponse` for success and `ProblemDetail` for errors — it confuses API consumers who see two different shapes.
+每个项目只选一种方案。不要成功响应用 `ApiResponse`、错误响应用 `ProblemDetail` 混着来 —— 这会让 API 消费方面对两种不同的响应形状而困惑。
 
-## Gotchas
-- Agent assumes `problemdetails.enabled: true` covers everything — it only converts *Spring's own* MVC exceptions; your domain exceptions still need `@ExceptionHandler` methods
-- Agent returns `Map<String, Object>` for errors — use `ProblemDetail`
-- Agent exposes raw exception messages in 500 errors — log it, return generic message
-- Agent uses custom error envelope alongside ProblemDetail — pick one standard
-- Agent forgets to set `type` URI — required for RFC 9457 compliance
-- Agent returns 200 with error in body — always use the correct HTTP status code
-- Agent creates handler without extending `ResponseEntityExceptionHandler` — extend it to get Spring's built-in exception handling for free
+## 常见陷阱
+- Agent 认为 `problemdetails.enabled: true` 能覆盖一切 —— 它只会转换 *Spring 自身* 的 MVC 异常；你的领域异常仍然需要 `@ExceptionHandler` 方法
+- Agent 用 `Map<String, Object>` 返回错误 —— 应使用 `ProblemDetail`
+- Agent 在 500 错误中暴露原始异常消息 —— 应记录日志并返回通用消息
+- Agent 在 `ProblemDetail` 之外又使用自定义错误包装 —— 请选择一种标准
+- Agent 忘记设置 `type` URI —— 这是 RFC 9457 合规所必需的
+- Agent 返回 200 但 body 里是错误 —— 始终使用正确的 HTTP 状态码
+- Agent 创建处理器时没有继承 `ResponseEntityExceptionHandler` —— 继承它即可免费获得 Spring 内置异常处理能力
